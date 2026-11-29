@@ -185,81 +185,6 @@ set(fPSD, 'PaperPosition', [1 5 4 3]);
 fileName = [analysisFolderWake filesep 'ClusterMeanNormPSD'];
 print(fPSD, fileName, '-dpdf', '-r300');
 
-% --- helper: mean (+/- SEM) normsPxx of every cluster of one state, in the cluster's color ---
-function h = plotClusterMeanPSD(ax, freqData, clusters, cMap, stateColors, stateName, showSEM)
-    fHz  = freqData.freqHz(:)';
-    npxx = freqData.normsPxx;                              % expected [nFreq x nBins]
-    if size(npxx,1) ~= numel(fHz) && size(npxx,2) == numel(fHz)
-        npxx = npxx';
-    end
-    nClu = max(clusters);
-    h = gobjects(nClu, 1);
-    for c = 1:nClu
-        X = npxx(:, clusters == c);
-        m = mean(X, 2)';
-        if isequal(cMap(c,:), stateColors(2,:))            % color map row 2 = HighDB (see drawStateTree)
-            cluName = 'HighDB';
-        else
-            cluName = 'LowDB';
-        end
-        if showSEM
-            s = std(X, 0, 2)' / sqrt(size(X, 2));
-            fill(ax, [fHz, fliplr(fHz)], [m + s, fliplr(m - s)], cMap(c,:), ...
-                'FaceAlpha', 0.2, 'EdgeColor', 'none', 'HandleVisibility', 'off');
-        end
-        h(c) = plot(ax, fHz, m, 'Color', cMap(c,:), 'LineWidth', 1.5, ...
-            'DisplayName', sprintf('%s %s', stateName, cluName));
-    end
-end
-
-% --- helper: draw one state's dendrogram with cluster colors chosen by delta/beta ---
-function [order, clusters, cMap] = drawStateTree(freqData, axTree, axMat, f, maxClusters, stateColors, bands, stateName)
-% The cluster with the highest mean delta/beta gets stateColors(2,:) (HighDB),
-% every other cluster gets stateColors(1,:) (LowDB).
-% cMap(i,:) is the color of cluster i, so it can be reused for the boxes on the matrix.
-
-    C = corrcoef(freqData.normsPxx);
-    dendroArgs = {'linkMetric','euclidean', 'linkMethod','ward', 'maxClusters',maxClusters, ...
-                  'toPlotBinaryTree',1, 'plotOrderLabels',0};
-
-    % pass 1: cluster membership only, drawn into a temporary figure that is closed right away
-    fTmp  = figure('Visible','off');
-    axTmp = [axes(fTmp, 'Position',[0.05 0.1 0.20 0.8]), axes(fTmp, 'Position',[0.30 0.1 0.60 0.8])];
-    [~, ~, clusters] = DendrogramMatrix(C, dendroArgs{:}, 'figureHandle',fTmp, 'hDendro',axTmp);
-    close(fTmp);
-
-    % mean delta/beta of each cluster (from the raw spectra)
-    fHz = freqData.freqHz(:);
-    pxx = freqData.sPxx;                                   % expected [nFreq x nBins]
-    if size(pxx,1) ~= numel(fHz) && size(pxx,2) == numel(fHz)
-        pxx = pxx';
-    end
-    pDelta = fHz >= bands.delta(1) & fHz < bands.delta(2);
-    pBeta  = fHz >= bands.beta(1)  & fHz < bands.beta(2);
-    db     = mean(pxx(pDelta,:), 1) ./ mean(pxx(pBeta,:), 1);   % 1 x nBins
-    nClu   = max(clusters);
-    meanDB = arrayfun(@(c) mean(db(clusters == c)), 1:nClu);
-    [~, rankIdx] = sort(meanDB);                           % ascending: last = highest delta/beta
-    cMap = repmat(stateColors(1,:), nClu, 1);              % LowDB
-    cMap(rankIdx(end),:) = stateColors(2,:);               % HighDB
-    fprintf('%s: mean delta/beta per cluster = %s -> HighDB is cluster %d\n', ...
-        stateName, mat2str(meanDB, 3), rankIdx(end));
-    cMapFull = [cMap; lines(64)];                          % padded, in case DendrogramMatrix indexes past nClu
-
-    % pass 2: the real tree, with the state colors
-    [~, order, clusters] = DendrogramMatrix(C, dendroArgs{:}, 'figureHandle',f, ...
-        'hDendro',[axTree, axMat], 'cMap',cMapFull);
-end
-
-% --- helper: replicates DendrogramMatrix's internal boundary logic ---
-function [pStart, pEnd, blockClusters] = getClusterBoundaries(clusters, order)
-    ordClu = clusters(order);
-    ordClu = ordClu(:)';
-    pStart = [1, find(diff(ordClu) ~= 0) + 1];
-    pEnd   = [pStart(2:end) - 1, numel(ordClu)];
-    blockClusters = ordClu(pStart);     % cluster id of each block -> row of the color map
-end
-
  
 
 %% panels  C, D, E, F
@@ -847,22 +772,6 @@ sgtitle('Per-animal Sleep - Wake bout-duration density difference');
 fileName2 = [analysisFolderWake filesep 'BoutDurationDiffSleepWake_HighLow_allAnimals'];
 print(fileName2, '-dpdf', '-r300');
 
-%% ---------- Local functions ----------
-function h = drawRaincloudHalf(data, color, baseline, densityHeight, jitterHeight)
-% Draws one upper-half density hump (rising from baseline) plus a
-% density-width-scaled jittered point cloud filling the area under it.
-    [f, xi] = ksdensity(data);
-    f = f / max(f) * densityHeight;
-    yTop = baseline + f;
-    h = fill([xi, fliplr(xi)], [yTop, baseline*ones(size(xi))], color, ...
-        'FaceAlpha', 0.25, 'EdgeColor', color, 'LineWidth', 1.3);
-
-    % fPoint = interp1(xi, f, data, 'linear', 0);
-    % jitterWidth = min(fPoint, jitterHeight);
-    % yJitter = baseline + abs((rand(size(data)) - 0.5)) .* 2 .* jitterWidth;
-    % scatter(data, yJitter, 5, color, 'filled', 'MarkerFaceAlpha', 0.5);
-end
-
 
 %% Fano factor & coefficient of variation of bout duration, by group
 % Fano factor = variance / mean
@@ -1172,28 +1081,6 @@ WpcaT.pxxNormSegm = normalize(WpcaT.Pxx, 2);
 SpcaT = SpcaT(:, {'animal','recs','Pxx','pxxNormSegm','nPxx','clusters','times','label'});
 WpcaT = WpcaT(:, {'animal','recs','Pxx','pxxNormSegm','nPxx','clusters','times','label'});
 
-%% 
-function labels = assignStateLabels(segStartTimes, bouts)
-% Assigns a behavioral-state label to each analysis segment based on
-% which bout (from WA.getStatesBouts) contains the segment's START time.
-%
-%   segStartTimes : 1xN (or Nx1) segment start times [ms]
-%   bouts         : table with startTime_ms, endTime_ms, label
-%
-% Segments whose start time falls outside every bout get 'unlabeled'.
-
-    N = numel(segStartTimes);
-    labels = repmat({'unlabeled'}, N, 1);
-    segStart = segStartTimes(:);
-
-    boutLabels = string(bouts.label); % normalizes char/cellstr/categorical/string
-
-    for b = 1:height(bouts)
-        inBout = segStart >= bouts.startTime_ms(b) & segStart < bouts.endTime_ms(b);
-        labels(inBout) = {char(boutLabels(b))};
-    end
-end
-
 
 %% plot spectrograms by clusters:
 Wsum = groupsummary(WpcaT, {'animal', 'recs', 'clusters'}, "mean", {'Pxx','pxxNormSegm'});
@@ -1220,37 +1107,6 @@ plotGroupedSpectra(freqHzAll, Ssum, Wsum, 'mean_Pxx', colorMat, labels, ...
     'Power', 'Wake/Sleep spectra (raw Pxx)');
 fileName2 = [analysisFolderWake filesep 'spectrogramByClustersRaw'];
 print(fileName2, '-dpdf', '-r300');
-
-function plotGroupedSpectra(freqHzAll, Ssum, Wsum, varName, colorMat, labels, yLbl, ttl)
-    figure; hold on;
-    h = gobjects(4,1);
-
-    % Sleep clusters 1-2, Wake clusters 1-2 -> colorMat rows 1-4
-    tables  = {Ssum, Ssum, Wsum, Wsum};
-    clusters = [1, 2, 1, 2];
-
-    for i = 1:4
-        T = tables{i};
-        c = clusters(i);
-        data = T.(varName)(T.clusters==c, :)'; % freq x nLines
-
-        % individual lines at 50% opacity
-        for k = 1:size(data,2)
-            p = plot(freqHzAll, data(:,k), 'LineWidth', 0.75);
-            p.Color = [colorMat(i,:), 0.2]; % 4th value = alpha
-        end
-
-        % mean line, full opacity, on top
-        h(i) = plot(freqHzAll, mean(data,2), ...
-            'Color', colorMat(i,:), 'LineWidth', 2.5);
-    end
-
-    legend(h, labels, 'Location', 'best');
-    xlabel('Frequency (Hz)');
-    ylabel(yLbl);
-    title(ttl);
-    hold off;
-end
 
 %% plot spectra grouped by state LABEL (HighDB / LowDB) instead of clusters
 
@@ -1295,6 +1151,155 @@ plotLabeledSpectra(freqHzAll, groupSpec, 'mean_Pxx', ...
 fileName2 = [analysisFolderWake filesep 'spectrogramByLabelRaw'];
 print(fileName2, '-dpdf', '-r300');
 
+
+%% PCA Part - 
+
+out = plotPCAwakeBased(WpcaT, SpcaT, freqHzAll, 'panelSize',[300 220], ...
+    dataField='pxxNormSegm');   % bigger maps
+
+%% ========== Local functions (must stay at the end of the script) ==========
+% --- helper: mean (+/- SEM) normsPxx of every cluster of one state, in the cluster's color ---
+function h = plotClusterMeanPSD(ax, freqData, clusters, cMap, stateColors, stateName, showSEM)
+    fHz  = freqData.freqHz(:)';
+    npxx = freqData.normsPxx;                              % expected [nFreq x nBins]
+    if size(npxx,1) ~= numel(fHz) && size(npxx,2) == numel(fHz)
+        npxx = npxx';
+    end
+    nClu = max(clusters);
+    h = gobjects(nClu, 1);
+    for c = 1:nClu
+        X = npxx(:, clusters == c);
+        m = mean(X, 2)';
+        if isequal(cMap(c,:), stateColors(2,:))            % color map row 2 = HighDB (see drawStateTree)
+            cluName = 'HighDB';
+        else
+            cluName = 'LowDB';
+        end
+        if showSEM
+            s = std(X, 0, 2)' / sqrt(size(X, 2));
+            fill(ax, [fHz, fliplr(fHz)], [m + s, fliplr(m - s)], cMap(c,:), ...
+                'FaceAlpha', 0.2, 'EdgeColor', 'none', 'HandleVisibility', 'off');
+        end
+        h(c) = plot(ax, fHz, m, 'Color', cMap(c,:), 'LineWidth', 1.5, ...
+            'DisplayName', sprintf('%s %s', stateName, cluName));
+    end
+end
+
+% --- helper: draw one state's dendrogram with cluster colors chosen by delta/beta ---
+function [order, clusters, cMap] = drawStateTree(freqData, axTree, axMat, f, maxClusters, stateColors, bands, stateName)
+% The cluster with the highest mean delta/beta gets stateColors(2,:) (HighDB),
+% every other cluster gets stateColors(1,:) (LowDB).
+% cMap(i,:) is the color of cluster i, so it can be reused for the boxes on the matrix.
+
+    C = corrcoef(freqData.normsPxx);
+    dendroArgs = {'linkMetric','euclidean', 'linkMethod','ward', 'maxClusters',maxClusters, ...
+                  'toPlotBinaryTree',1, 'plotOrderLabels',0};
+
+    % pass 1: cluster membership only, drawn into a temporary figure that is closed right away
+    fTmp  = figure('Visible','off');
+    axTmp = [axes(fTmp, 'Position',[0.05 0.1 0.20 0.8]), axes(fTmp, 'Position',[0.30 0.1 0.60 0.8])];
+    [~, ~, clusters] = DendrogramMatrix(C, dendroArgs{:}, 'figureHandle',fTmp, 'hDendro',axTmp);
+    close(fTmp);
+
+    % mean delta/beta of each cluster (from the raw spectra)
+    fHz = freqData.freqHz(:);
+    pxx = freqData.sPxx;                                   % expected [nFreq x nBins]
+    if size(pxx,1) ~= numel(fHz) && size(pxx,2) == numel(fHz)
+        pxx = pxx';
+    end
+    pDelta = fHz >= bands.delta(1) & fHz < bands.delta(2);
+    pBeta  = fHz >= bands.beta(1)  & fHz < bands.beta(2);
+    db     = mean(pxx(pDelta,:), 1) ./ mean(pxx(pBeta,:), 1);   % 1 x nBins
+    nClu   = max(clusters);
+    meanDB = arrayfun(@(c) mean(db(clusters == c)), 1:nClu);
+    [~, rankIdx] = sort(meanDB);                           % ascending: last = highest delta/beta
+    cMap = repmat(stateColors(1,:), nClu, 1);              % LowDB
+    cMap(rankIdx(end),:) = stateColors(2,:);               % HighDB
+    fprintf('%s: mean delta/beta per cluster = %s -> HighDB is cluster %d\n', ...
+        stateName, mat2str(meanDB, 3), rankIdx(end));
+    cMapFull = [cMap; lines(64)];                          % padded, in case DendrogramMatrix indexes past nClu
+
+    % pass 2: the real tree, with the state colors
+    [~, order, clusters] = DendrogramMatrix(C, dendroArgs{:}, 'figureHandle',f, ...
+        'hDendro',[axTree, axMat], 'cMap',cMapFull);
+end
+
+% --- helper: replicates DendrogramMatrix's internal boundary logic ---
+function [pStart, pEnd, blockClusters] = getClusterBoundaries(clusters, order)
+    ordClu = clusters(order);
+    ordClu = ordClu(:)';
+    pStart = [1, find(diff(ordClu) ~= 0) + 1];
+    pEnd   = [pStart(2:end) - 1, numel(ordClu)];
+    blockClusters = ordClu(pStart);     % cluster id of each block -> row of the color map
+end
+
+function h = drawRaincloudHalf(data, color, baseline, densityHeight, jitterHeight)
+% Draws one upper-half density hump (rising from baseline) plus a
+% density-width-scaled jittered point cloud filling the area under it.
+    [f, xi] = ksdensity(data);
+    f = f / max(f) * densityHeight;
+    yTop = baseline + f;
+    h = fill([xi, fliplr(xi)], [yTop, baseline*ones(size(xi))], color, ...
+        'FaceAlpha', 0.25, 'EdgeColor', color, 'LineWidth', 1.3);
+
+    % fPoint = interp1(xi, f, data, 'linear', 0);
+    % jitterWidth = min(fPoint, jitterHeight);
+    % yJitter = baseline + abs((rand(size(data)) - 0.5)) .* 2 .* jitterWidth;
+    % scatter(data, yJitter, 5, color, 'filled', 'MarkerFaceAlpha', 0.5);
+end
+
+function labels = assignStateLabels(segStartTimes, bouts)
+% Assigns a behavioral-state label to each analysis segment based on
+% which bout (from WA.getStatesBouts) contains the segment's START time.
+%
+%   segStartTimes : 1xN (or Nx1) segment start times [ms]
+%   bouts         : table with startTime_ms, endTime_ms, label
+%
+% Segments whose start time falls outside every bout get 'unlabeled'.
+
+    N = numel(segStartTimes);
+    labels = repmat({'unlabeled'}, N, 1);
+    segStart = segStartTimes(:);
+
+    boutLabels = string(bouts.label); % normalizes char/cellstr/categorical/string
+
+    for b = 1:height(bouts)
+        inBout = segStart >= bouts.startTime_ms(b) & segStart < bouts.endTime_ms(b);
+        labels(inBout) = {char(boutLabels(b))};
+    end
+end
+
+function plotGroupedSpectra(freqHzAll, Ssum, Wsum, varName, colorMat, labels, yLbl, ttl)
+    figure; hold on;
+    h = gobjects(4,1);
+
+    % Sleep clusters 1-2, Wake clusters 1-2 -> colorMat rows 1-4
+    tables  = {Ssum, Ssum, Wsum, Wsum};
+    clusters = [1, 2, 1, 2];
+
+    for i = 1:4
+        T = tables{i};
+        c = clusters(i);
+        data = T.(varName)(T.clusters==c, :)'; % freq x nLines
+
+        % individual lines at 50% opacity
+        for k = 1:size(data,2)
+            p = plot(freqHzAll, data(:,k), 'LineWidth', 0.75);
+            p.Color = [colorMat(i,:), 0.2]; % 4th value = alpha
+        end
+
+        % mean line, full opacity, on top
+        h(i) = plot(freqHzAll, mean(data,2), ...
+            'Color', colorMat(i,:), 'LineWidth', 2.5);
+    end
+
+    legend(h, labels, 'Location', 'best');
+    xlabel('Frequency (Hz)');
+    ylabel(yLbl);
+    title(ttl);
+    hold off;
+end
+
 function plotLabeledSpectra(freqHzAll, groupSpec, varName, yLbl, ttl)
     nG = size(groupSpec, 1);
     figure; hold on;
@@ -1329,9 +1334,3 @@ function plotLabeledSpectra(freqHzAll, groupSpec, varName, yLbl, ttl)
     title(ttl);
     hold off;
 end
-
-
-%% PCA Part - 
-
-out = plotPCAwakeBased(WpcaT, SpcaT, freqHzAll, 'panelSize',[300 220], ...
-    dataField='pxxNormSegm');   % bigger maps
