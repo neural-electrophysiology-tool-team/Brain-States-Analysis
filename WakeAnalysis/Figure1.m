@@ -29,6 +29,16 @@ LM = WA.getLizardMovements;
 moves = zeros(win,1);
 pTmpMov = LM.t_mov_ms>tStart & LM.t_mov_ms<(tStart+win);
 mov_t = LM.t_mov_ms(pTmpMov)-tStart;
+% guard: mov_t is used directly as an index into moves -> must be whole numbers in 1..win
+bad = mov_t(mov_t~=round(mov_t) | mov_t<1 | mov_t>win);
+if ~isempty(bad)
+    msg = sprintf(['%d of %d movement timestamps (LM.t_mov_ms - tStart) are not integer indices in 1..%d (first: %s). ' ...
+        'They are used directly as indices into moves, so moves(mov_t)=1 fails or puts the movement marks ' ...
+        'in the wrong place. Round/convert them to sample indices first.'], ...
+        numel(bad), numel(mov_t), win, mat2str(bad(1:min(5,end)), 6));
+    errordlg(msg, 'Figure1 panel A: movement timestamps');
+    error('Figure1:movTNotInteger', '%s', msg);
+end
 moves(mov_t)=1;
 moves_t = linspace(0,win/1000,win);
 % pTmpSt = LM.t_static_ms>tStart & LM.t_static_ms<(tStart+win);
