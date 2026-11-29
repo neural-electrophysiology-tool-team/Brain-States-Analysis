@@ -972,8 +972,9 @@ for i = 1:height(wakeTable)
     statesStruct = WA.getStateBouts;
     segLabels = assignStateLabels(curfreqData.times, statesStruct.bouts);
 
+    % clustersDB: 1 = HighDB, 2 = LowDB (Figure 2 numbering), aligned per recording by mean delta/beta
     wakeRows{i} = table(repmat(animal, nBins,1), repmat(wakeTable.recNames(i), nBins,1), ...
-        pxxData, npxxData, curfreqData.clusters, curfreqData.times', segLabels, ...
+        pxxData, npxxData, curfreqData.clustersDB, curfreqData.times', segLabels, ...
         'VariableNames', {'animal','recs','Pxx','nPxx','clusters','times','label'});
 end
 
@@ -1011,8 +1012,9 @@ for i = 1:height(sleepTable)
     statesStruct = WA.getStateBouts;
     segLabels = assignStateLabels(curfreqData.times, statesStruct.bouts);
 
+    % clustersDB: 1 = HighDB, 2 = LowDB (Figure 2 numbering), aligned per recording by mean delta/beta
     sleepRows{i} = table(repmat(animal, nBins,1), repmat(sleepTable.recNames(i), nBins,1), ...
-        pxxData, npxxData, curfreqData.clusters, curfreqData.times', segLabels, ...
+        pxxData, npxxData, curfreqData.clustersDB, curfreqData.times', segLabels, ...
         'VariableNames', {'animal','recs','Pxx','nPxx','clusters','times','label'});
 end
 
@@ -1237,7 +1239,7 @@ function plotGroupedSpectra(freqHzAll, Ssum, Wsum, varName, colorMat, labels, yL
 
     % Sleep clusters 1-2, Wake clusters 1-2 -> colorMat rows 1-4
     tables  = {Ssum, Ssum, Wsum, Wsum};
-    clusters = [1, 2, 1, 2];
+    clusters = [1, 2, 1, 2];   % relies on the clustersDB numbering in the PCA tables (1 = HighDB, 2 = LowDB)
 
     for i = 1:4
         T = tables{i};

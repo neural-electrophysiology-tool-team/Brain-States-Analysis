@@ -2,7 +2,9 @@ function fd = getSavedFreqBand(freqBandT, animal, recName)
 % GETSAVEDFREQBAND Saved frequency-band detection result of one recording.
 %   fd = getSavedFreqBand(freqBandT, animal, recName) returns the struct that
 %   generateWakeData.m saved for the recording (fields freqHz, sPxx,
-%   normsPxx, clusters, times, crossFreq). freqBandT is the table in
+%   normsPxx, clusters, times, crossFreq, clustersDB, meanDBPerCluster).
+%   Use clustersDB (1 = HighDB, 2 = LowDB, see alignClustersByDB) when
+%   averaging clusters across recordings. freqBandT is the table in
 %   freqBandData.mat:
 %       load([analysisFolderWake filesep 'freqBandData.mat'], 'freqBandT')
 %   animal and recName must match freqBandT.Animal and freqBandT.recNames
@@ -23,4 +25,12 @@ elseif numel(idx) > 1
 end
 
 fd = freqBandT.freqData{idx};
+
+if ~isfield(fd, 'clustersDB')
+    error('getSavedFreqBand:outdated', ...
+        ['freqBandData.mat is from an older version of generateWakeData.m ' ...
+         '(no clustersDB field for Animal=%s, recNames=%s). ' ...
+         'Re-run generateWakeData.m to regenerate it.'], ...
+        char(string(animal)), char(string(recName)));
+end
 end

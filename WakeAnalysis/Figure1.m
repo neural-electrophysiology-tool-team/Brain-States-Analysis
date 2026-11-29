@@ -205,8 +205,9 @@ for i= 1:height(wakeData)
     % the 2 states, from the saved freq-band data:
     curFreq = getSavedFreqBand(freqBandT, wakeData.Animal{i}, wakeData.recNames{i});
     crossFreqsAll(i) = curFreq.crossFreq;
-    S1= mean(curFreq.normsPxx(:,curFreq.clusters==1),2);
-    S2= mean(curFreq.normsPxx(:,curFreq.clusters==2),2);
+    % clustersDB: 1 = HighDB, 2 = LowDB (Figure 2 numbering), aligned per recording by mean delta/beta
+    S1= mean(curFreq.normsPxx(:,curFreq.clustersDB==1),2);
+    S2= mean(curFreq.normsPxx(:,curFreq.clustersDB==2),2);
     % get the avg of values above 1
     S1avg(i) = mean(curFreq.freqHz(S1>1));
     S2avg(i) = mean(curFreq.freqHz(S2>1));

@@ -8,6 +8,9 @@
 % Output:
 %   freqBandData.mat - freqBandT (one row per recording) and freqParams.
 %   Read one recording from it with getSavedFreqBand(freqBandT, animal, recName).
+%   Each recording's struct also has clustersDB and meanDBPerCluster: the
+%   clusters renumbered by mean delta/beta (1 = HighDB, 2 = LowDB), from
+%   alignClustersByDB.
 
 WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
 analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
@@ -26,6 +29,10 @@ freqParams = struct( ...
     'dftPoints',     2^10, ...
     'winDuration',   1*60*60*1000, ...  % target window length: 1 hour, in ms
     'tStartDef',     1000*60*60*5);     % tStart for night recordings: 5 hours, in ms
+% bands for the delta/beta ranking of the clusters (alignClustersByDB) -
+% same as dbBands in Figure2.m
+freqParams.dbBands.delta = [0.5 4];    % Hz
+freqParams.dbBands.beta  = [10 30];    % Hz
 overwrite = 1;  % 1 = recompute every recording (also overwrites the toolbox cache)
 
 % recordings - same selections as the Figure 2 PCA section
@@ -103,6 +110,11 @@ for i = 1:nRecs
             fd.(keepFields{k}) = curfreqData.(keepFields{k});
         end
     end
+
+    % clusters renumbered by mean delta/beta (1 = HighDB, 2 = LowDB): the raw
+    % dendrogram numbers are arbitrary per recording, so code that averages
+    % clusters across recordings uses clustersDB. The raw clusters are kept.
+    [fd.clustersDB, fd.meanDBPerCluster] = alignClustersByDB(fd, freqParams.dbBands);
 
     freqData{i}  = fd;
     tStartAll(i) = tStart;
