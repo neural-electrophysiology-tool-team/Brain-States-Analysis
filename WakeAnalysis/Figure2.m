@@ -217,6 +217,7 @@ pData = recs(:,["Animal","recNames","Remarks","isAwake","Date","Headstage","spik
 pData.type = categorical(repmat({''}, height(pData), 1));
 pData.type(contains(pData.recNames, 'Wake'))  = 'Wake';
 pData.type(contains(pData.recNames, 'Night')) = 'Sleep';
+reportUntypedRecordings(pData);
 pData.P2V = zeros(height(pData),1);
 pData.bouts = cell(height(pData),1);
 pData.HighDBdur = zeros(height(pData),1);
@@ -816,6 +817,7 @@ writetable(statsAllAnimals, fullfile(analysisFolderWake, 'fanoCV_allAnimals.csv'
 
 
 %% plot percantage
+reportUntypedRecordings(pData);
 pData.HighDBPer = pData.HighDBdur./pData.totalDur;
 pData.LowDBPer = pData.LowDBdur./pData.totalDur;
 % sum = pData.HighDBPer+pData.LowDBPer;
@@ -824,9 +826,10 @@ fi = figure;
 hold on;
 
 sleepType = pData.type == 'Sleep';
+wakeType  = pData.type == 'Wake';
 
 swarmchart(ones(nnz(sleepType),1), pData.HighDBPer(sleepType)*100, 20, 'filled','XJitter','density');
-swarmchart(2*ones(nnz(~sleepType),1), pData.HighDBPer(~sleepType)*100, 20, 'filled');
+swarmchart(2*ones(nnz(wakeType),1), pData.HighDBPer(wakeType)*100, 20, 'filled','XJitter','density');
 
 xticks([1 2]);
 xticklabels(["Sleep", "Wake"]);
