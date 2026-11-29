@@ -1,4 +1,5 @@
 %% Figure 2 - Wake vs Sleep figrue
+% Requires generateWakeData.m to have been run (creates freqBandData.mat)
 %% get the data
 WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
 analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
@@ -244,6 +245,8 @@ else
 end
 
 %% run on all recs and calculate pData:
+% saved freq-band data (from generateWakeData.m), for the transition point
+load([analysisFolderWake filesep 'freqBandData.mat'], 'freqBandT');
 
 for i = rowsToProcess'
     recName=['Animal=' pData.Animal{i} ',recNames=' pData.recNames{i}];
@@ -318,8 +321,8 @@ for i = rowsToProcess'
     pData.DBTh(i) = SS.Th;
 
     % -------------------------------------------------------------------
-       % get the transition point - ONLY IF ALREADY RAN THE PCA DATAAAA!!!
-       curFreqBand = WA.getFreqBandDetection;
+       % get the transition point - from freqBandData.mat (made by generateWakeData.m)
+       curFreqBand = getSavedFreqBand(freqBandT, pData.Animal{i}, pData.recNames{i});
        if ~isempty(curFreqBand.crossFreq)
            pData.transPoint(i) = curFreqBand.crossFreq;
        end
@@ -933,16 +936,9 @@ clearvars
 WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
 analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
 
-% parameters for freqbands
-overwrite = 1;  % set to 1 to force recomputation of freq-band data / bouts
-
-fMax = 80;
-segmentLength = 1000;
-binDuration = 5000;
-WelchOL = 0.75;
-dftPoints = 2^10;
-winDuration = 1*60*60*1000;  % target window length: 1 hour, in ms
-tStartDef=1000*60*60*5; % tstart for night recording.
+% freq-band data: computed and saved by generateWakeData.m (parameters and
+% windows are there, in freqParams / freqBandT.tStart / freqBandT.win)
+load([analysisFolderWake filesep 'freqBandData.mat'], 'freqBandT');
 
 %% get wake subset - all trials
 wakeTrials = WA.recTable.ForPaper==1 & cellfun(@(x) contains(x, 'Wake'), WA.recTable.recNames);
@@ -955,30 +951,11 @@ freqHzAllWake = [];
 for i = 1:height(wakeTable)
     recName = ['Animal=' wakeTable.Animal{i} ',recNames=' wakeTable.recNames{i}];
     WA.setCurrentRecording(recName);
-    if isscalar(str2num(wakeTable.isAwake{i}))
-        tStart = 0;
-        win = WA.currentDataObj.recordingDuration_ms;
-    else
-        waketimes = str2num(wakeTable.isAwake{i});
-        tStart = waketimes(1)*60*60*1000;
-        win = waketimes(2)*60*60*1000;
-        if win < winDuration
-            win = winDuration;
-        end
-    end
 
     animal = wakeTable.Animal(i);
 
-    curfreqData = WA.getFreqBandDetection(...
-        'fMax',          fMax, ...
-        'segmentLength', segmentLength, ...
-        'binDuration',   binDuration, ...
-        'WelchOL',       WelchOL, ...
-        'dftPoints',     dftPoints, ...
-        'tStart',        tStart, ...
-        'win',           win, ...
-        'overwrite',     overwrite ...
-    );
+    % saved freq-band data (generateWakeData.m)
+    curfreqData = getSavedFreqBand(freqBandT, wakeTable.Animal{i}, wakeTable.recNames{i});
 
     pxxData  = curfreqData.sPxx';      % [nBins x nFreqs]
     npxxData = curfreqData.normsPxx';
@@ -1016,26 +993,8 @@ for i = 1:height(sleepTable)
     WA.setCurrentRecording(recName);
     animal = sleepTable.Animal(i);
 
-    % curAC = WA.getDelta2BetaAC;
-    % tStartSleep = curAC.tStartSleep + 0.5*60*60*1000;
-    if isscalar(str2num(sleepTable.isAwake{i}))
-        tStartSleep = tStartDef;
-    else
-        waketimes = str2num(sleepTable.isAwake{i});
-        tStartSleep = waketimes(1)*60*60*1000;
-    end
-    win = winDuration;
-
-    curfreqData = WA.getFreqBandDetection(...
-        'fMax',          fMax, ...
-        'segmentLength', segmentLength, ...
-        'binDuration',   binDuration, ...
-        'WelchOL',       WelchOL, ...
-        'dftPoints',     dftPoints, ...
-        'tStart',        tStartSleep, ...
-        'win',           win, ...
-        'overwrite',     overwrite ...
-    );
+    % saved freq-band data (generateWakeData.m)
+    curfreqData = getSavedFreqBand(freqBandT, sleepTable.Animal{i}, sleepTable.recNames{i});
 
     pxxData  = curfreqData.sPxx';
     npxxData = curfreqData.normsPxx';

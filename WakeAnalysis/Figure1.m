@@ -1,4 +1,5 @@
 % Awake States Figures - figure 1, states
+% Requires generateWakeData.m to have been run (creates freqBandData.mat)
 
 WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWake.xlsx');
 analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
@@ -193,16 +194,16 @@ WA.plotFreqBandDetection
 
 %% transtion pint and avg frq:
 %% Plot transient point for the states.2 states.  (high/low)
+% saved freq-band data (from generateWakeData.m, Figure 2 settings)
+load([analysisFolderWake filesep 'freqBandData.mat'], 'freqBandT');
 crossFreqsAll=zeros(height(wakeData),1);
 S1avg = zeros(height(wakeData),1);
 S2avg = zeros(height(wakeData),1);
 % freqdete = WA.getFreqBandDetection;
 % freqHz = freqdete.freqHz;
 for i= 1:height(wakeData)
-    recName = ['Animal=' wakeData.Animal{i} ',recNames=' wakeData.recNames{i}];
-    WA.setCurrentRecording(recName);
-    % re-calc the 2 states:
-    curFreq = WA.getFreqBandDetection(fMax=80,overwrite=1);
+    % the 2 states, from the saved freq-band data:
+    curFreq = getSavedFreqBand(freqBandT, wakeData.Animal{i}, wakeData.recNames{i});
     crossFreqsAll(i) = curFreq.crossFreq;
     S1= mean(curFreq.normsPxx(:,curFreq.clusters==1),2);
     S2= mean(curFreq.normsPxx(:,curFreq.clusters==2),2);
