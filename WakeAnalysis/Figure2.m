@@ -1,5 +1,11 @@
 %% Figure 2 - Wake vs Sleep figrue
-% Requires generateWakeData.m to have been run (creates freqBandData.mat)
+% Requires generateWakeData.m to have been run. Files read (from analysisFolderWake):
+%   wakeSleepData.mat - pData: states, bouts and AC of every recording (panels C-F)
+%   boutsData.mat     - allBouts: all bouts pooled, with .group (bout-duration panels)
+%   PCAtables.mat     - SpcaT, WpcaT, freqHzAll (spectra and PCA panels)
+% (generateWakeData.m also writes the Fano factor / CV tables, fanoCV_*.csv.)
+% Panels B and C (correlogram + cluster PSD) call wakeAnalysis directly for
+% the PV157 example recordings.
 %% get the data
 WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
 analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
@@ -189,164 +195,6 @@ print(fPSD, fileName, '-dpdf', '-r300');
  
 
 %% panels  C, D, E, F
-%% prepare pData parameters
-% clearvars
-WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
-analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
-
-%
-trialsIdx=WA.recTable.ForPaper==1;
-recs = WA.recTable(trialsIdx,:);
-
-% parameters states:: 
-medianFiltWin= 1000*5; %default = 1000*5
-longOrdFiltWin = 1000*200; %defualt = 1000*200
-longOrdFiltOrd = 0.5; %default = 0.4
-minStateDur= 1000*7; % defualt = 7*1000
-tStartDef=1000*60*60*5; % tstart and win for night recording.
-winDef = 1000*60*60*3; 
-
-
-%parameters D/b
-movWin = 5000;
-movOLWin = 4500;
-
-load([analysisFolderWake filesep 'wakeSleepData.mat'])
-pDataOld = pData;
-
-pData = recs(:,["Animal","recNames","Remarks","isAwake","Date","Headstage","spikes"]);
-pData.type = categorical(repmat({''}, height(pData), 1));
-pData.type(contains(pData.recNames, 'Wake'))  = 'Wake';
-pData.type(contains(pData.recNames, 'Night')) = 'Sleep';
-reportUntypedRecordings(pData);
-pData.P2V = zeros(height(pData),1);
-pData.bouts = cell(height(pData),1);
-pData.HighDBdur = zeros(height(pData),1);
-pData.LowDBdur = zeros(height(pData),1);
-pData.totalDur = zeros(height(pData),1);
-pData.HighDBAvg = zeros(height(pData),1);
-pData.LowDBavg = zeros(height(pData),1);
-pData.transPoint = zeros(height(pData),1);
-pData.DBTh = zeros(height(pData),1);
-
-
-% check for recordings allready calculated, assuming the parameters havent
-% changed:
-newparameters=1;
-if ~newparameters
-    [isOld, idx] = ismember(pData(:, {'Animal','recNames'}), ...
-                          pDataOld(:, {'Animal','recNames'}), 'rows');
-    % Copy over already-computed rows
-    pData(isOld, :) = pDataOld(idx(isOld), :);
-
-    rowsToProcess = find(~isOld);
-else
-    rowsToProcess = [1:height(pData)]';
-end
-
-%% run on all recs and calculate pData:
-% saved freq-band data (from generateWakeData.m), for the transition point
-load([analysisFolderWake filesep 'freqBandData.mat'], 'freqBandT');
-
-for i = rowsToProcess'
-    recName=['Animal=' pData.Animal{i} ',recNames=' pData.recNames{i}];
-    WA.setCurrentRecording(recName);
-    DB=WA.getDelta2BetaRatio;
-    if DB.parDBRatio.movOLWin ~=movOLWin | DB.parDBRatio.movWin ~=movWin
-        WA.getDelta2BetaRatio('overwrite',1, ...
-            'movWin',movWin, ...
-            'movOLWin',movOLWin);
-    end
-    
-    if pData.type(i)=='Sleep'
-        %add: if the isAwake is more than 1 number, take it as tstart and
-        %win in hrs.
-        if isscalar(str2num(pData.isAwake{i}))
-            tStart = tStartDef;
-            win = winDef;
-        else 
-            waketimes = str2num(pData.isAwake{i});
-            tStart = waketimes(1)*60*60*1000;
-            win = waketimes(2)*60*60*1000;
-        end 
-        SS = WA.getStatesAC( ... % get the states timings
-            'overwrite',    1,...
-            'medianFiltWin',medianFiltWin, ...
-            'longOrdFiltWin', longOrdFiltWin, ...
-            'longOrdFiltOrd', longOrdFiltOrd,...
-            'minStateDur',minStateDur, ...
-            'tStart', tStart, ... % three hrs into the rec
-            'win',win ... % Three hrs of sleep
-            );
-        
-        % WA.plotStatesAC
-        AC = WA.getDelta2BetaAC('overwrite',1); % get the AC
-        pData.P2V(i) = AC.peak2VallyDiff;
-        
-       
-
-    elseif pData.type(i)=='Wake'
-        if isscalar(str2num(pData.isAwake{i}))
-            tStart = 0;
-            win = WA.currentDataObj.recordingDuration_ms;
-        else 
-            waketimes = str2num(pData.isAwake{i});
-            tStart = waketimes(1)*60*60*1000;
-            win = waketimes(2)*60*60*1000;
-        end
-
-        SS = WA.getStatesAC( ... % get the states timings
-            'overwrite',    1,...
-            'medianFiltWin',medianFiltWin, ...
-            'longOrdFiltWin', longOrdFiltWin, ...
-            'longOrdFiltOrd', longOrdFiltOrd,...
-            'minStateDur',minStateDur, ...
-            'tStart', tStart, ... % three hrs into the rec
-            'win',win ... % Three hrs of sleep
-            );
-        
-        % WA.plotStatesAC
-        try
-            AC = WA.getDelta2BetaAC('overwrite',1); % get the AC
-            pData.P2V(i) = AC.peak2VallyDiff;
-        catch
-            disp('getDelta2BetaAC was not be completed for this recording. moving forward. ')
-            pData.P2V(i) = 0;
-        end
-
-      
-    end
-    % calculate the duration of each states
-    % get the th:
-    pData.DBTh(i) = SS.Th;
-
-    % -------------------------------------------------------------------
-       % get the transition point - from freqBandData.mat (made by generateWakeData.m)
-       curFreqBand = getSavedFreqBand(freqBandT, pData.Animal{i}, pData.recNames{i});
-       if ~isempty(curFreqBand.crossFreq)
-           pData.transPoint(i) = curFreqBand.crossFreq;
-       end
-    % -------------------------------------------------------------------
-
-    %get bouts
-    BS = WA.getStateBouts('overwrite',1);
-
-    pData.bouts{i}= BS.bouts(:,["state","label","duration_s","AvgDB"]);
-
-    % get sum of state and rec duration
-    pData.HighDBdur(i) = sum(BS.bouts.duration_s(BS.bouts.state==1));
-    pData.LowDBdur(i) = sum(BS.bouts.duration_s(BS.bouts.state==2));
-    pData.totalDur(i) = sum(BS.bouts.duration_s);
-    
-    % get the mean DB for each state:
-    pData.HighDBAvg(i) = mean(BS.bouts.AvgDB(BS.bouts.state==1),'omitnan');
-    pData.LowDBavg(i) = mean(BS.bouts.AvgDB(BS.bouts.state==2),'omitnan');
-      
-
-end
-
-save([analysisFolderWake filesep 'wakeSleepData.mat'], "pData");
-
 %% load pData
 clearvars
 WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
@@ -368,17 +216,8 @@ print(fileName,'-dpdf','-r300');
 
 %% plot duration
 
-% pool all inner tables into one long table, tagging each row with its Animal
-allBouts = table();
-for i = 1:height(pData)
-    curBouts = pData.bouts{i};              % nx4 table for this row
-    curBouts.Animal = repmat(pData.Animal(i), height(curBouts), 1);
-    curBouts.recNames = repmat(pData.recNames(i), height(curBouts), 1);
-    curBouts.type = repmat(pData.type(i), height(curBouts), 1);
-    allBouts = [allBouts; curBouts];
-end
-
-allBouts.label = categorical(allBouts.label); % fix category order if desired
+% pooled bouts table (allBouts, with allBouts.group): built and saved by generateWakeData.m
+load([analysisFolderWake filesep 'boutsData.mat'], 'allBouts')
 
 %% previous ver: plot bouts DOTS- sleep vs wake
 % allBouts.group = categorical(strcat(string(allBouts.type), "-", string(allBouts.label)));
@@ -451,7 +290,7 @@ allBouts.label = categorical(allBouts.label); % fix category order if desired
 % Figure 2: horizontal, all 4 groups overlaid on the same row
 
 thisAnimal = "PV157";   % <-- set to the animal you want to plot
-allBouts.group = categorical(strcat(string(allBouts.type), "-", string(allBouts.label)));
+% allBouts.group (type-label) is made in generateWakeData.m and saved in boutsData.mat
 % --- filter to this animal ---
 isAnimal = allBouts.Animal == thisAnimal;
 subBouts = allBouts(isAnimal, :);
@@ -777,48 +616,6 @@ fileName2 = [analysisFolderWake filesep 'BoutDurationDiffSleepWake_HighLow_allAn
 print(fileName2, '-dpdf', '-r300');
 
 
-%% Fano factor & coefficient of variation of bout duration, by group
-% Fano factor = variance / mean
-% CV          = std / mean
-%
-% Produces two tables:
-%   statsPerAnimal - one row per Animal x group
-%   statsAllAnimals - one row per group, pooling bouts across all animals
-
-allBouts.group  = categorical(allBouts.group);
-allBouts.Animal = categorical(allBouts.Animal);
-
-% ---------- per animal, per group ----------
-statsPerAnimal = groupsummary(allBouts, {'Animal', 'group'}, ...
-    {"mean","var","std"}, 'duration_s');
-
-statsPerAnimal.Properties.VariableNames{'mean_duration_s'} = 'meanDur';
-statsPerAnimal.Properties.VariableNames{'var_duration_s'}  = 'varDur';
-statsPerAnimal.Properties.VariableNames{'std_duration_s'} = 'stdDur';
-statsPerAnimal.fanoFactor = statsPerAnimal.varDur ./ statsPerAnimal.meanDur;
-statsPerAnimal.CV         = statsPerAnimal.stdDur ./ statsPerAnimal.meanDur;
-
-disp('--- Fano factor & CV, per animal per group ---');
-disp(statsPerAnimal);
-
-% ---------- pooled across all animals, per group ----------
-statsAllAnimals = groupsummary(allBouts, {'group'}, ...
-    {"mean", "var", "std"}, 'duration_s');
-
-statsAllAnimals.Properties.VariableNames{'mean_duration_s'} = 'meanDur';
-statsAllAnimals.Properties.VariableNames{'var_duration_s'}  = 'varDur';
-statsAllAnimals.Properties.VariableNames{'std_duration_s'} = 'stdDur';
-statsAllAnimals.fanoFactor = statsAllAnimals.varDur ./ statsAllAnimals.meanDur;
-statsAllAnimals.CV         = statsAllAnimals.stdDur ./ statsAllAnimals.meanDur;
-
-disp('--- Fano factor & CV, pooled across all animals, per group ---');
-disp(statsAllAnimals);
-
-% ---------- optional: save both tables ----------
-writetable(statsPerAnimal,  fullfile(analysisFolderWake, 'fanoCV_perAnimal.csv'));
-writetable(statsAllAnimals, fullfile(analysisFolderWake, 'fanoCV_allAnimals.csv'));
-
-
 %% plot percantage
 reportUntypedRecordings(pData);
 pData.HighDBPer = pData.HighDBdur./pData.totalDur;
@@ -933,117 +730,11 @@ print(fileName2, '-dpdf', '-r300');
 
 %% Panels ??? - PCA 
 clearvars
-WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
 analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
 
-% freq-band data: computed and saved by generateWakeData.m (parameters and
-% windows are there, in freqParams / freqBandT.tStart / freqBandT.win)
-load([analysisFolderWake filesep 'freqBandData.mat'], 'freqBandT');
-
-%% get wake subset - all trials
-wakeTrials = WA.recTable.ForPaper==1 & cellfun(@(x) contains(x, 'Wake'), WA.recTable.recNames);
-wakeTable = WA.recTable(wakeTrials,:);
-
-% running on a single trial, power spec - WAKE
-wakeRows = cell(height(wakeTable), 1);
-freqHzAllWake = [];
-
-for i = 1:height(wakeTable)
-    recName = ['Animal=' wakeTable.Animal{i} ',recNames=' wakeTable.recNames{i}];
-    WA.setCurrentRecording(recName);
-
-    animal = wakeTable.Animal(i);
-
-    % saved freq-band data (generateWakeData.m)
-    curfreqData = getSavedFreqBand(freqBandT, wakeTable.Animal{i}, wakeTable.recNames{i});
-
-    pxxData  = curfreqData.sPxx';      % [nBins x nFreqs]
-    npxxData = curfreqData.normsPxx';
-    nBins    = size(pxxData, 1);
-
-    if isempty(freqHzAllWake)
-        freqHzAllWake = curfreqData.freqHz;
-    else
-        assert(numel(curfreqData.freqHz) == numel(freqHzAllWake), ...
-            'Frequency axis mismatch in rec %s!', recName);
-    end
-
-    % --- state labels from bouts (external source), matched by segment START time ---
-    statesStruct = WA.getStateBouts;
-    segLabels = assignStateLabels(curfreqData.times, statesStruct.bouts);
-
-    % clustersDB: 1 = HighDB, 2 = LowDB (Figure 2 numbering), aligned per recording by mean delta/beta
-    wakeRows{i} = table(repmat(animal, nBins,1), repmat(wakeTable.recNames(i), nBins,1), ...
-        pxxData, npxxData, curfreqData.clustersDB, curfreqData.times', segLabels, ...
-        'VariableNames', {'animal','recs','Pxx','nPxx','clusters','times','label'});
-end
-
-WpcaT = vertcat(wakeRows{:});
-save([analysisFolderWake filesep 'WakePCAdata.mat'], 'WpcaT', 'freqHzAllWake');
-
-%% get sleep subset
-sleepTrials = WA.recTable.ForPaper==1 & contains(WA.recTable.recNames,'Night');
-sleepTable = WA.recTable(sleepTrials,:);
-
-% get the data for the PCA - SLEEP
-sleepRows = cell(height(sleepTable), 1);
-freqHzAllSleep = [];
-
-for i = 1:height(sleepTable)
-    recName = ['Animal=' sleepTable.Animal{i} ',recNames=' sleepTable.recNames{i}];
-    WA.setCurrentRecording(recName);
-    animal = sleepTable.Animal(i);
-
-    % saved freq-band data (generateWakeData.m)
-    curfreqData = getSavedFreqBand(freqBandT, sleepTable.Animal{i}, sleepTable.recNames{i});
-
-    pxxData  = curfreqData.sPxx';
-    npxxData = curfreqData.normsPxx';
-    nBins    = size(pxxData, 1);
-
-    if isempty(freqHzAllSleep)
-        freqHzAllSleep = curfreqData.freqHz;
-    else
-        assert(numel(curfreqData.freqHz) == numel(freqHzAllSleep), ...
-            'Frequency axis mismatch in rec %s!', recName);
-    end
-
-    % --- state labels from bouts (external source), matched by segment START time ---
-    statesStruct = WA.getStateBouts;
-    segLabels = assignStateLabels(curfreqData.times, statesStruct.bouts);
-
-    % clustersDB: 1 = HighDB, 2 = LowDB (Figure 2 numbering), aligned per recording by mean delta/beta
-    sleepRows{i} = table(repmat(animal, nBins,1), repmat(sleepTable.recNames(i), nBins,1), ...
-        pxxData, npxxData, curfreqData.clustersDB, curfreqData.times', segLabels, ...
-        'VariableNames', {'animal','recs','Pxx','nPxx','clusters','times','label'});
-end
-
-SpcaT = vertcat(sleepRows{:});
-save([analysisFolderWake filesep 'SleepPCAdata.mat'], 'SpcaT', 'freqHzAllSleep');
-
-%% load data, remove freq 0, add normalized-segment Pxx
-
-WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWakeN.xlsx');
-analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
-
-load([analysisFolderWake filesep 'SleepPCAdata.mat'])
-load([analysisFolderWake filesep 'WakePCAdata.mat'])
-
-freqHzAll = freqHzAllSleep;
-f_ind = freqHzAll > 0.5;
-freqHzAll     = freqHzAll(f_ind);
-freqHzAllWake = freqHzAllWake(f_ind);
-
-SpcaT.Pxx  = SpcaT.Pxx(:, f_ind);
-SpcaT.nPxx = SpcaT.nPxx(:, f_ind);
-WpcaT.Pxx  = WpcaT.Pxx(:, f_ind);
-WpcaT.nPxx = WpcaT.nPxx(:, f_ind);
-
-SpcaT.pxxNormSegm = normalize(SpcaT.Pxx, 2);
-WpcaT.pxxNormSegm = normalize(WpcaT.Pxx, 2);
-
-SpcaT = SpcaT(:, {'animal','recs','Pxx','pxxNormSegm','nPxx','clusters','times','label'});
-WpcaT = WpcaT(:, {'animal','recs','Pxx','pxxNormSegm','nPxx','clusters','times','label'});
+% PCA tables (frequencies > 0.5 Hz, with pxxNormSegm): computed and saved by
+% generateWakeData.m (PCA data section)
+load([analysisFolderWake filesep 'PCAtables.mat'], 'SpcaT', 'WpcaT', 'freqHzAll');
 
 
 %% plot spectrograms by clusters:
@@ -1210,27 +901,6 @@ function h = drawRaincloudHalf(data, color, baseline, densityHeight, jitterHeigh
     % jitterWidth = min(fPoint, jitterHeight);
     % yJitter = baseline + abs((rand(size(data)) - 0.5)) .* 2 .* jitterWidth;
     % scatter(data, yJitter, 5, color, 'filled', 'MarkerFaceAlpha', 0.5);
-end
-
-function labels = assignStateLabels(segStartTimes, bouts)
-% Assigns a behavioral-state label to each analysis segment based on
-% which bout (from WA.getStatesBouts) contains the segment's START time.
-%
-%   segStartTimes : 1xN (or Nx1) segment start times [ms]
-%   bouts         : table with startTime_ms, endTime_ms, label
-%
-% Segments whose start time falls outside every bout get 'unlabeled'.
-
-    N = numel(segStartTimes);
-    labels = repmat({'unlabeled'}, N, 1);
-    segStart = segStartTimes(:);
-
-    boutLabels = string(bouts.label); % normalizes char/cellstr/categorical/string
-
-    for b = 1:height(bouts)
-        inBout = segStart >= bouts.startTime_ms(b) & segStart < bouts.endTime_ms(b);
-        labels(inBout) = {char(boutLabels(b))};
-    end
 end
 
 function plotGroupedSpectra(freqHzAll, Ssum, Wsum, varName, colorMat, labels, yLbl, ttl)

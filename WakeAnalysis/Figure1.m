@@ -1,5 +1,10 @@
 % Awake States Figures - figure 1, states
-% Requires generateWakeData.m to have been run (creates freqBandData.mat)
+% Requires generateWakeData.m to have been run. Files read (from analysisFolderWake):
+%   fig1SummaryData.mat - crossFreqsAll, S1avg, S2avg (transition / avg
+%                         frequency panel) and evaSilAll (silhouette panel),
+%                         from the "Figure 1 summary data" section.
+% Panel A (raw traces) and the correlogram + freq-band example call
+% wakeAnalysis directly for one recording (PV126 Wake5).
 
 WA = wakeAnalysis('/media/sil1/Data/Nitzan/Experiments/brainStatesWake.xlsx');
 analysisFolderWake = '/media/sil1/Data/Nitzan/WakeStatesPaper/plots';
@@ -193,27 +198,9 @@ WA.getFreqBandDetection(...
 WA.plotFreqBandDetection
 
 %% transtion pint and avg frq:
-%% Plot transient point for the states.2 states.  (high/low)
-% saved freq-band data (from generateWakeData.m, Figure 2 settings)
-load([analysisFolderWake filesep 'freqBandData.mat'], 'freqBandT');
-crossFreqsAll=zeros(height(wakeData),1);
-S1avg = zeros(height(wakeData),1);
-S2avg = zeros(height(wakeData),1);
-% freqdete = WA.getFreqBandDetection;
-% freqHz = freqdete.freqHz;
-for i= 1:height(wakeData)
-    % the 2 states, from the saved freq-band data:
-    curFreq = getSavedFreqBand(freqBandT, wakeData.Animal{i}, wakeData.recNames{i});
-    crossFreqsAll(i) = curFreq.crossFreq;
-    % clustersDB: 1 = HighDB, 2 = LowDB (Figure 2 numbering), aligned per recording by mean delta/beta
-    S1= mean(curFreq.normsPxx(:,curFreq.clustersDB==1),2);
-    S2= mean(curFreq.normsPxx(:,curFreq.clustersDB==2),2);
-    % get the avg of values above 1
-    S1avg(i) = mean(curFreq.freqHz(S1>1));
-    S2avg(i) = mean(curFreq.freqHz(S2>1));
-end
-
 %% plot - transition and avg for both states:
+% crossFreqsAll, S1avg, S2avg: computed and saved by generateWakeData.m
+load([analysisFolderWake filesep 'fig1SummaryData.mat'], 'crossFreqsAll', 'S1avg', 'S2avg');
 f = figure('Color','w');
 colors = lines(4);
 ax1=subplot(1,3,1:2);
@@ -248,20 +235,9 @@ print(fileName,'-dpdf','-r300');
 
 %% Silhouette histogram for 2 states:
 
-%% evalute the clustering
-k=2;
-expNum = height(wakeData);
-evaSilAll=zeros(expNum,1);
-
-for i = 1:expNum
-    curNormPxx=wakeData.pxxDataAll{i,2}; % all segments normPxx (nSegXnFreq)
-    curCorrMat=corrcoef(curNormPxx);
-    [DC,order,clusters]=DendrogramMatrix(curCorrMat,'linkMetric','euclidean','linkMethod','ward','maxClusters',k);
-    s = silhouette(curCorrMat, clusters);  % or just silhouette(Xeval,idx)
-    evaSilAll(i) = mean(s);
-end
-
 %% plot silhouette
+% evaSilAll: computed and saved by generateWakeData.m
+load([analysisFolderWake filesep 'fig1SummaryData.mat'], 'evaSilAll');
 f=figure('color','W');
 histogram(evaSilAll,FaceColor=[0.5 0.5 0.5])
 xlabel('Mean Silhouette');
