@@ -282,7 +282,7 @@ for i = rowsToProcess'
        
 
     elseif pData.type(i)=='Wake'
-        if isscalar(pData.isAwake{i})
+        if isscalar(str2num(pData.isAwake{i}))
             tStart = 0;
             win = WA.currentDataObj.recordingDuration_ms;
         else 
@@ -952,7 +952,7 @@ freqHzAllWake = [];
 for i = 1:height(wakeTable)
     recName = ['Animal=' wakeTable.Animal{i} ',recNames=' wakeTable.recNames{i}];
     WA.setCurrentRecording(recName);
-    if isscalar(wakeTable.isAwake{i})
+    if isscalar(str2num(wakeTable.isAwake{i}))
         tStart = 0;
         win = WA.currentDataObj.recordingDuration_ms;
     else
