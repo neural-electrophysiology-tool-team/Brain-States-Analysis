@@ -725,8 +725,8 @@ highMask = allBouts.group == sleepHighName | allBouts.group == wakeHighName;
 xiHigh = linspace(min(allBouts.duration_s(highMask)), max(allBouts.duration_s(highMask)), nGrid);
 diffMatHigh = nan(nAnimals, nGrid);
 for a = 1:nAnimals
-    sleepData = allBouts.duration_s(contains(allBouts.Animal, animalList{a}) & allBouts.group == sleepHighName);
-    wakeData  = allBouts.duration_s(contains(allBouts.Animal, animalList{a}) & allBouts.group == wakeHighName);
+    sleepData = allBouts.duration_s(string(allBouts.Animal) == string(animalList{a}) & allBouts.group == sleepHighName);
+    wakeData  = allBouts.duration_s(string(allBouts.Animal) == string(animalList{a}) & allBouts.group == wakeHighName);
     if numel(sleepData) < 2 || numel(wakeData) < 2
         continue   % not enough bouts for this animal to estimate a density
     end
@@ -747,8 +747,8 @@ lowMask = allBouts.group == sleepLowName | allBouts.group == wakeLowName;
 xiLow = linspace(min(allBouts.duration_s(lowMask)), max(allBouts.duration_s(lowMask)), nGrid);
 diffMatLow = nan(nAnimals, nGrid);
 for a = 1:nAnimals
-    sleepData = allBouts.duration_s(contains(allBouts.Animal, animalList{a}) & allBouts.group == sleepLowName);
-    wakeData  = allBouts.duration_s(contains(allBouts.Animal, animalList{a}) & allBouts.group == wakeLowName);
+    sleepData = allBouts.duration_s(string(allBouts.Animal) == string(animalList{a}) & allBouts.group == sleepLowName);
+    wakeData  = allBouts.duration_s(string(allBouts.Animal) == string(animalList{a}) & allBouts.group == wakeLowName);
     if numel(sleepData) < 2 || numel(wakeData) < 2
         continue
     end
